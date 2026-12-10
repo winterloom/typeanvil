@@ -4,7 +4,7 @@ type: spec
 status: in-review
 owner: maintainers
 created: 2026-09-03
-updated: 2026-09-27
+updated: 2026-12-10
 slug: /specifications/release-ci
 sidebar_position: 45
 tags: [release, ci, distribution, calver]
@@ -66,8 +66,8 @@ The workflow stamps the version from the tag at build time:
 
 | Target | Runner | Notes |
 |---|---|---|
-| `aarch64-apple-darwin` | macos-14+ | Apple Silicon; primary dev platform |
-| `x86_64-apple-darwin` | macos-latest | Intel macs |
+| `aarch64-apple-darwin` | macos-15 | Apple Silicon; primary dev platform. macos-14 was retired 2026-11-02 (CORE-647) |
+| `x86_64-apple-darwin` | macos-15 | Intel macs; cross-compiled on the Apple Silicon runner |
 | `x86_64-unknown-linux-gnu` | ubuntu-22.04 | glibc baseline pinned to 22.04 |
 | `x86_64-unknown-linux-musl` | ubuntu-22.04 | static binary for thin servers/containers |
 | `aarch64-unknown-linux-gnu` | ubuntu-22.04 | cross-compiled via cargo-zigbuild |
