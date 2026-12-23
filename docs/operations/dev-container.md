@@ -4,7 +4,7 @@ type: runbook
 status: approved
 owner: maintainers
 created: 2026-09-13
-updated: 2026-10-17
+updated: 2026-12-23
 sidebar_position: 6
 tags: [docker, containers, memory, cargo, harness]
 trigger: When building or testing the Rust engine and Python harness
@@ -68,6 +68,30 @@ ENGINE_BIN=scripts/engine-in-container.sh scripts/build-showcase.sh --dry-run
 ```
 
 Prince, rasterization, and diffing still run on the host. A CI artifact or a native build also works as `ENGINE_BIN`. `build-demo.sh` uses the same `PY` fallback as `build-showcase.sh`: `PY`, then `.venv/bin/python`, then the main checkout venv, then `python3`.
+
+## Optimized local builds: the `fast-release` profile
+
+Use `--profile fast-release` for quick local checks that need an optimized binary. Examples are a timing spot-check or a long corpus render. The profile inherits `release` and turns incremental compilation on, with `opt-level = 2`, `codegen-units = 256` and no LTO. The binary is `engine/target/fast-release/typeanvil`.
+
+```bash
+scripts/dev-container.sh cargo build --manifest-path /work/engine/Cargo.toml --profile fast-release -j 4
+```
+
+Measured at `ff08c6d` in the dev container (4 CPUs, 6 GB, rustc 1.97.1, CORE-648). A rebuild is the median of 3 runs after a one-line edit to `engine/src/layout.rs`:
+
+| Command | Clean build | Rebuild |
+|---|---|---|
+| `cargo build` (dev) | 32.8 s | 3.2 s |
+| `cargo test --no-run` (dev, warm deps) | 37.4 s | 7.6 s |
+| `cargo build --release` | 68.7 s | 29.8 s |
+| `cargo build --profile fast-release` | 79.0 s | 1.4 s (3.6 s for a code edit) |
+
+Rules:
+
+- Shipped binaries and published benchmark numbers shall come from `--release`. The `fast-release` binary has a lower opt-level and no LTO, so its timings are not comparable.
+- `fast-release` output is byte-identical to `--release`: all 47 regression-corpus documents rendered to identical PDFs at `ff08c6d`. Do not add fast-math or FMA flags to either profile.
+- `target/fast-release` takes about 1.1 GB of the worktree volume, in addition to `target/debug` (about 3.5 GB) and `target/release` (about 0.9 GB).
+- Everyday work stays on the dev profile, which is already incremental.
 
 ## Resource and cache rules
 

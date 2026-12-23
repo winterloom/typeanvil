@@ -100,6 +100,17 @@ debug = "line-tables-only"
 # default in rustc; we additionally forbid FMA contraction at call sites.
 lto = "thin"
 
+[profile.fast-release]
+# CORE-648: local-only optimized profile with incremental compilation, for
+# quick checks that need an optimized binary. Never ship it and never publish
+# benchmark numbers from it (lower opt-level, no LTO). No fast-math / FMA
+# flags: output stays deterministic and byte-identical to `--release`.
+inherits = "release"
+opt-level = 2
+codegen-units = 256
+lto = false
+incremental = true
+
 [dev-dependencies]
 tempfile = "3"
 flate2 = "1"
