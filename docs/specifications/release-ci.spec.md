@@ -4,7 +4,7 @@ type: spec
 status: in-review
 owner: maintainers
 created: 2026-09-03
-updated: 2026-12-10
+updated: 2026-12-24
 slug: /specifications/release-ci
 sidebar_position: 45
 tags: [release, ci, distribution, calver]
@@ -95,6 +95,10 @@ The workflow stamps the version from the tag at build time:
    attaching (per-target jobs with `fail-fast: false`).
 9. The release shall be created (or reused) with the generated artifacts and
    SHA256SUMS attached.
+10. Each job that downloads build artifacts shall select them by the
+    `<version>-` name prefix. The run also holds a Docker build record from the
+    container job. That record shall not be downloaded or attached to the
+    release (CORE-649).
 
 ## Acceptance Criteria
 

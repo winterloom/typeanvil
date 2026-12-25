@@ -4,7 +4,7 @@ type: spec
 status: draft
 owner: maintainers
 created: 2026-09-04
-updated: 2026-11-11
+updated: 2026-12-24
 slug: /specifications/npm-distribution
 sidebar_position: 46
 tags: [npm, distribution, node, bun, release]
@@ -130,6 +130,8 @@ package name.
 9. Every publish shall carry npm provenance (`--provenance`). A version that is
    already on the registry shall be skipped, so a re-run completes a partial
    publish.
+10. The publish step shall log at npm's `verbose` level, so that a refused OIDC
+    login shows the registry's reason (CORE-649).
 
 ## Publishing flow (release workflow)
 
@@ -163,6 +165,24 @@ setup has two phases:
    workflow `release.yml`. Then they set the repository variable
    `NPM_TRUSTED_PUBLISHING=true` and delete the `NPM_TOKEN` secret and the
    token.
+
+A new trusted publisher expires if it has no successful publish within 2 days.
+`npm trust list` shows no date or expiry, so an old entry looks the same as a
+new one. Add the trusted publishers just before a release.
+
+When a publish fails with `ENEEDAUTH`, replace the entry for each package that
+is not yet published. The owner runs these commands and approves the 2FA
+prompts:
+
+```bash
+npx -y npm@11.21.3 trust list <package>
+npx -y npm@11.21.3 trust revoke <package> --id=<id>
+npx -y npm@11.21.3 trust github <package> --file release.yml \
+  --repo winterloom/typeanvil --allow-publish --allow-stage-publish
+```
+
+Then re-run the failed job with `gh run rerun <run-id> --failed`. The build
+artifacts are kept for 7 days. After that, cut a new release.
 
 Platform packages ship the binary inside the npm tarball, so `npm install`
 never needs GitHub artifacts.
