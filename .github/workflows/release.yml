@@ -166,6 +166,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Every download below filters on the version prefix. The container job adds a
+  # Docker build record (*.dockerbuild) to the same run, and an unfiltered
+  # download picks it up on a re-run and fails (CORE-649).
   release:
     needs: [derive-version, build]
     runs-on: ubuntu-22.04
@@ -177,6 +180,7 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: ${{ needs.derive-version.outputs.version }}-*
           merge-multiple: true
           path: dist
 
@@ -221,6 +225,7 @@ jobs:
       - name: Download release binaries
         uses: actions/download-artifact@v4
         with:
+          pattern: ${{ needs.derive-version.outputs.version }}-*
           merge-multiple: true
           path: dist
 
@@ -398,6 +403,7 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: ${{ needs.derive-version.outputs.version }}-*
           merge-multiple: true
           path: dist
 
@@ -445,6 +451,8 @@ jobs:
       # npm tries OIDC first and falls back to NODE_AUTH_TOKEN. A version that
       # is already on the registry is skipped, so a re-run after a partial
       # failure finishes the remaining packages instead of failing.
+      # --loglevel verbose: npm reports why the registry refused an OIDC login
+      # only at that level. The default output is a bare ENEEDAUTH (CORE-649).
       - name: Publish platform packages, then the wrapper
         if: steps.creds.outputs.publish == 'true'
         env:
@@ -460,5 +468,5 @@ jobs:
               echo "$name@$VERSION already published — skipping"
               continue
             fi
-            npm publish --provenance --access public "./$dir"   # ./ needed: bare a/b is GitHub user/repo
+            npm publish --loglevel verbose --provenance --access public "./$dir"   # ./ needed: bare a/b is GitHub user/repo
           done
