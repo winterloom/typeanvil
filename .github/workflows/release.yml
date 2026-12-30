@@ -300,11 +300,13 @@ jobs:
           echo "smoke render ok: $(stat -c%s /tmp/smoke/out.pdf) bytes"
 
   # Homebrew (CORE-137): generate the formula from SHA256SUMS and open a PR
-  # on the tap. DECIDED 2026-10-16: PR, not direct push. HOMEBREW_TAP_TOKEN
-  # (contents + pull-requests write on the tap) is OPTIONAL; absent = skip.
+  # on the tap. DECIDED 2026-12-30 (user, CORE-650): the PR merges itself
+  # (squash) once the formula passes `brew test`; the PR stays the record.
+  # HOMEBREW_TAP_TOKEN (contents + pull-requests write on the tap) is
+  # OPTIONAL; absent = skip. Runs on the macOS builds' Apple Silicon label.
   homebrew-bump:
     needs: [derive-version, release]
-    runs-on: ubuntu-22.04
+    runs-on: macos-15
     env:
       TAP: winterloom/homebrew-tap
       GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -335,26 +337,43 @@ jobs:
           python3 scripts/homebrew_formula.py --version "$VERSION" \
             --sums dist/SHA256SUMS --repo "$REPO" -o typeanvil.rb
 
-      - name: Open PR on the tap
+      - name: Push the bump branch and open or reuse its PR
+        id: pr
         if: steps.creds.outputs.bump == 'true'
         env:
           VERSION: ${{ needs.derive-version.outputs.version }}
         run: |
           set -euo pipefail
           git clone "https://x-access-token:${GH_TOKEN}@github.com/${TAP}.git" tap
-          cd tap
-          git checkout -b "bump-typeanvil-$VERSION"
-          mkdir -p Formula
-          cp ../typeanvil.rb Formula/typeanvil.rb
-          git config user.name "typeanvil-release[bot]"
-          git config user.email "release-bot@users.noreply.github.com"
-          git add Formula/typeanvil.rb
-          git commit -m "typeanvil $VERSION"
-          git push --force origin "bump-typeanvil-$VERSION"
-          gh pr create --repo "$TAP" --head "bump-typeanvil-$VERSION" \
-            --title "typeanvil $VERSION" \
-            --body "Automated bump from the release workflow." \
-            || echo "PR already exists"
+          git -C tap config user.name "typeanvil-release[bot]"
+          git -C tap config user.email "release-bot@users.noreply.github.com"
+          # Writes action (push|current|newer), pr and head_sha to GITHUB_OUTPUT.
+          python3 scripts/homebrew_bump.py prepare --tap-dir tap \
+            --formula typeanvil.rb --version "$VERSION" --tap "$TAP"
+
+      # CORE-650: the bump merges only after the formula installs and passes
+      # `brew test` on Apple Silicon. A failure here fails the job and leaves
+      # the PR open; no other release job depends on this one.
+      - name: Test the formula from a local tap
+        if: steps.creds.outputs.bump == 'true' && steps.pr.outputs.action == 'push'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          set -euo pipefail
+          brew tap-new --no-git local/typeanvil-bump
+          cp typeanvil.rb "$(brew --repository local/typeanvil-bump)/Formula/typeanvil.rb"
+          brew install --formula local/typeanvil-bump/typeanvil
+          brew test local/typeanvil-bump/typeanvil
+
+      - name: Merge the bump PR
+        if: steps.creds.outputs.bump == 'true' && steps.pr.outputs.action == 'push'
+        env:
+          PR: ${{ steps.pr.outputs.pr }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          python3 scripts/homebrew_bump.py merge --tap "$TAP" \
+            --pr "$PR" --head-sha "$HEAD_SHA"
 
   # npm distribution (CORE-136): publish the wrapper + platform packages with
   # the binaries from this same tag. Versions are stamped from the tag —
